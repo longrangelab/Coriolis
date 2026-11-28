@@ -120,7 +120,10 @@ const server = http.createServer((req, res) => {
   check('Basic: distance shows the Solver\'s distance', basic.dist === '600' && basic.unit === 'yd', basic);
   // the number follows the solver exactly
   const same = await A.evaluate(() => { const s = Gear.solve(solverParams()); return { s: s.windMOA, txt: document.querySelector('#windHold .callSub').textContent }; });
-  check('Basic: hold equals the solver\'s windage', new RegExp(Math.abs(same.s).toFixed(1).replace('.', '\\.') + ' [RL] MOA').test(same.txt), same);
+  // The card re-solves at most every 0.5 s while the mock wind keeps moving, so
+  // allow one display step of lag (0.1 MOA) instead of an exact match.
+  const shownMOA = (same.txt.match(/([\d.]+) [RL] MOA/) || [])[1];
+  check('Basic: hold equals the solver\'s windage', shownMOA != null && Math.abs(+shownMOA - Math.abs(same.s)) <= 0.15, same);
   // + / - and typing change the Solver's distance; the hold follows
   await A.click('#callCard .distBtn[aria-label="Farther"]');
   const d1 = await A.evaluate(() => ({ r: getv('range', 0), v: document.getElementById('distIn').value }));

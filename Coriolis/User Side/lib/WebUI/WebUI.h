@@ -2151,6 +2151,7 @@ function setSection(s){
     document.getElementById('windView').className='hide';
     document.getElementById('solveView').className='hide';
     document.getElementById('stabView').className='hide';
+    renderSleepBar();   // hide the fleet bar now, not on the next poll
     renderLog();
     return;
   }
