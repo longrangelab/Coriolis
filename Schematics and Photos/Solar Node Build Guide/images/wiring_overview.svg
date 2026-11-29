@@ -92,7 +92,7 @@
   </g>
   <text x="1250" y="690" font-size="18" font-weight="700" fill="#111">Wind vane</text>
   <text x="1250" y="712" font-size="15" fill="#555">Inspeed E-Vane: 3 wires</text>
-  <text x="1250" y="732" font-size="15" fill="#555">SparkFun vane: 2 wires</text>
+  <text x="1250" y="732" font-size="15" fill="#555">SparkFun vane: 3 wires</text>
   <path d="M1080,597 C1120,597 1120,650 1160,660" stroke="#111" stroke-width="5" fill="none"/>
   <path d="M1080,667 C1110,667 1110,780 1160,785" stroke="#111" stroke-width="5" fill="none"/>
   <text x="990" y="860" font-size="16" fill="#333">Pin-by-pin wiring for each jack: see rj45_pinout.svg.</text>
