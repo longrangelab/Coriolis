@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1000" width="1400" height="1000" font-family="Helvetica, Arial, sans-serif">
+  <rect width="1400" height="1000" fill="#fff"/>
+  <text x="40" y="52" font-size="30" font-weight="700" fill="#111">Wind meter jacks: pin by pin</text>
+  <text x="40" y="84" font-size="18" fill="#555">From the daughterboard PCB file. "3.3 V" is the T-Beam 3.3 V rail, which stays on while the node sleeps.</text>
+
+  <!-- plug drawing -->
+  <g transform="translate(60,130)">
+    <rect x="0" y="0" width="260" height="210" rx="10" fill="#e8ecf0" stroke="#333" stroke-width="2"/>
+    <rect x="95" y="210" width="70" height="40" fill="#e8ecf0" stroke="#333" stroke-width="2"/>
+    <g font-size="15" font-weight="700" text-anchor="middle">
+      <rect x="22" y="20" width="22" height="70" fill="#f0a35a"/><text x="33" y="112">1</text>
+      <rect x="50" y="20" width="22" height="70" fill="#e67e22"/><text x="61" y="112">2</text>
+      <rect x="78" y="20" width="22" height="70" fill="#7dcea0"/><text x="89" y="112">3</text>
+      <rect x="106" y="20" width="22" height="70" fill="#2e86c1"/><text x="117" y="112">4</text>
+      <rect x="134" y="20" width="22" height="70" fill="#aed6f1"/><text x="145" y="112">5</text>
+      <rect x="162" y="20" width="22" height="70" fill="#27ae60"/><text x="173" y="112">6</text>
+      <rect x="190" y="20" width="22" height="70" fill="#e8d3b9"/><text x="201" y="112">7</text>
+      <rect x="218" y="20" width="22" height="70" fill="#8e5a2b"/><text x="229" y="112">8</text>
+    </g>
+    <text x="130" y="150" font-size="15" text-anchor="middle" fill="#333">Plug seen from the contact side,</text>
+    <text x="130" y="170" font-size="15" text-anchor="middle" fill="#333">clip facing away from you</text>
+    <text x="130" y="285" font-size="15" text-anchor="middle" fill="#555">Colors: T568B (standard</text>
+    <text x="130" y="305" font-size="15" text-anchor="middle" fill="#555">patch cable)</text>
+  </g>
+
+  <!-- table -->
+  <g transform="translate(380,120)" font-size="17">
+    <rect x="0" y="0" width="980" height="44" fill="#1f2937"/>
+    <g fill="#fff" font-weight="700"><text x="16" y="29">Pin</text><text x="80" y="29">T568B wire</text><text x="250" y="29">J1  wind vane</text><text x="500" y="29">J2  anemometer</text><text x="760" y="29">J3  I2C expansion</text></g>
+    <g>
+      <rect x="0" y="44" width="980" height="46" fill="#f7f9fb"/>
+      <text x="16" y="74" font-weight="700">1</text><text x="80" y="74">white/orange</text><text x="250" y="74" font-weight="700" fill="#b03a2e">3.3 V</text><text x="500" y="74" font-weight="700" fill="#b03a2e">ATtiny RESET: leave open</text><text x="760" y="74" font-weight="700" fill="#b03a2e">3.3 V</text>
+      <rect x="0" y="90" width="980" height="46" fill="#fff"/>
+      <text x="16" y="120" font-weight="700">2</text><text x="80" y="120">orange</text><text x="250" y="120" font-weight="700" fill="#1e7a46">Vane signal</text><text x="500" y="120" font-weight="700" fill="#1e7a46">Pulse signal</text><text x="760" y="120">SCL</text>
+      <rect x="0" y="136" width="980" height="46" fill="#f7f9fb"/>
+      <text x="16" y="166" font-weight="700">3</text><text x="80" y="166">white/green</text><text x="250" y="166" font-weight="700">GND</text><text x="500" y="166" font-weight="700">GND</text><text x="760" y="166">SDA</text>
+      <rect x="0" y="182" width="980" height="46" fill="#fff"/>
+      <text x="16" y="212" font-weight="700">4</text><text x="80" y="212">blue</text><text x="250" y="212" fill="#888">not used</text><text x="500" y="212" fill="#888">not used</text><text x="760" y="212">GND</text>
+      <rect x="0" y="228" width="980" height="46" fill="#f7f9fb"/>
+      <text x="16" y="258" font-weight="700">5-8</text><text x="80" y="258">the rest</text><text x="250" y="258" fill="#888">not used</text><text x="500" y="258" fill="#888">not used</text><text x="760" y="258" fill="#888">not used</text>
+    </g>
+    <text x="0" y="306" font-size="15" fill="#555">Both signal lines have a 10 kΩ pull-up to 3.3 V on the board. Pins 4-8 of J1/J2 (5-8 of J3) are tied to each other only; the shield is GND.</text>
+  </g>
+
+  <!-- meter recipes -->
+  <g transform="translate(40,470)">
+    <text x="0" y="0" font-size="24" font-weight="700" fill="#111">What goes where</text>
+    <g transform="translate(0,30)">
+      <rect x="0" y="0" width="640" height="220" rx="10" fill="#f4f6f8" stroke="#bbb"/>
+      <text x="20" y="38" font-size="20" font-weight="700">Inspeed (WS2 cups + E-Vane)</text>
+      <text x="20" y="74" font-size="17">Cups → J2: one wire to pin 2, the other to pin 3</text>
+      <text x="20" y="98" font-size="15" fill="#555">(it is a reed switch, so either way round works)</text>
+      <text x="20" y="134" font-size="17">E-Vane → J1: supply to pin 1, signal to pin 2, ground to pin 3</text>
+      <text x="20" y="158" font-size="15" fill="#555">Check your E-Vane's sheet for its wire colors before you crimp.</text>
+      <text x="20" y="194" font-size="15" fill="#555">ATtiny firmware: flash an Inspeed hex (3 LED blinks at boot)</text>
+    </g>
+    <g transform="translate(680,30)">
+      <rect x="0" y="0" width="640" height="220" rx="10" fill="#f4f6f8" stroke="#bbb"/>
+      <text x="20" y="38" font-size="20" font-weight="700">SparkFun weather meter</text>
+      <text x="20" y="74" font-size="17">Anemometer → J2: its two wires to pins 2 and 3</text>
+      <text x="20" y="110" font-size="17">Vane → J1: its two wires to pins 2 and 3 (pin 1 unused)</text>
+      <text x="20" y="134" font-size="15" fill="#555">The vane is a resistor ladder; the board's 10 kΩ pull-up reads it.</text>
+      <text x="20" y="158" font-size="15" fill="#555">Its RJ11 plugs don't fit these jacks: re-terminate onto RJ45.</text>
+      <text x="20" y="194" font-size="15" fill="#555">ATtiny firmware: flash the SparkFun hex (2 LED blinks at boot)</text>
+    </g>
+    <g transform="translate(0,280)">
+      <rect x="0" y="0" width="1320" height="150" rx="10" fill="#fff4e5" stroke="#e0a040"/>
+      <text x="20" y="36" font-size="19" font-weight="700" fill="#8a5a00">Easy way to make the cables</text>
+      <text x="20" y="68" font-size="17">Cut a standard outdoor Ethernet patch cable in half. Plug the RJ45 end into the node and splice the meter's</text>
+      <text x="20" y="94" font-size="17">wires to the matching colors above (solder + heat shrink, or the RJ45 box from Wind Meter Mounting Options).</text>
+      <text x="20" y="128" font-size="17" font-weight="700" fill="#b03a2e">On the anemometer cable, cut back the white/orange wire (pin 1). It is the ATtiny's reset line.</text>
+    </g>
+  </g>
+</svg>
