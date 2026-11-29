@@ -127,6 +127,11 @@ uint8_t aimStatus() {
 #define STATUS_PRINT_MS    5000UL
 #define BATTERY_MS         2000UL
 #define GPS_MS             1000UL
+// GPS link watchdog: a module that sends nothing at all this long gets its rail
+// power-cycled; the wait doubles after each try that doesn't help, up to 5 min,
+// so a dead or unplugged module is retried forever without thrashing the rail.
+#define GPS_SILENT_MS      10000UL
+#define GPS_SILENT_MAX_MS  300000UL
 #define BUTTON_DEBOUNCE_MS 200UL
 
 // ---- serial verbosity ------------------------------------------------------
@@ -582,14 +587,47 @@ void drawCurrentView() {
     }
 }
 
+// The GPS stopped sending anything (wedged after a brownout, a rail glitch):
+// before, the base sat on "noGPS" until someone power-cycled it. Now the rail
+// is power-cycled and the UART restarted; a module that answers at another
+// baud rate is found by GPSModule::linkCheck() itself.
+void gpsLinkWatch() {
+    static uint32_t silentMs = GPS_SILENT_MS;
+    static uint16_t cycles = 0;
+    static uint8_t  rebaudNotes = 0;
+    switch (gps.linkCheck(silentMs)) {
+    case GPS_LINK_OK:
+        silentMs = GPS_SILENT_MS;
+        break;
+    case GPS_LINK_REBAUD:
+        if (rebaudNotes < 6) {
+            rebaudNotes++;
+            Serial.printf("[GPS] data not decoding -- trying %lu baud\n", (unsigned long)gps.baud());
+        }
+        break;
+    case GPS_LINK_SILENT:
+        cycles++;
+        Serial.printf("[GPS] no data from the module for %lu s -- power-cycling it (%u so far)\n",
+                      (unsigned long)(silentMs / 1000), cycles);
+        pmu.gpsPower(false);
+        delay(300);
+        pmu.gpsPower(true);
+        gps.restart();
+        silentMs = (silentMs * 2 > GPS_SILENT_MAX_MS) ? GPS_SILENT_MAX_MS : silentMs * 2;
+        break;
+    default:
+        break;
+    }
+}
+
 void printStatusSummary() {
     uint8_t active[MAX_NODES];
     uint8_t n = buildActive(active);
     Serial.printf("[status] %lu ms | active nodes: %d (", (unsigned long)millis(), n);
     for (uint8_t i = 0; i < n; i++) Serial.printf("%d%s", active[i], (i < n - 1) ? "," : "");
-    Serial.printf(") | base: %.1fF %.2finHg %s bat %d%%\n",
+    Serial.printf(") | base: %.1fF %.2finHg %s (%d in view, %d used, HDOP %.1f) bat %d%%\n",
                   baseTempF, basePresInHg, (rxLat != 0 && rxLon != 0) ? "GPSok" : "noGPS",
-                  rxBatteryPct);
+                  gps.satsInView(), gps.satsUsed(), gps.hdop(), rxBatteryPct);
 }
 
 // --- v7 TDMA: compact slot assignment ---------------------------------------
@@ -680,7 +718,10 @@ String buildDataJson() {
     j += "\"lat\":" + String(rxLat,6) + ",\"lon\":" + String(rxLon,6);
     j += ",\"tempF\":" + String(baseTempF,1) + ",\"presInHg\":" + String(basePresInHg,2);
     j += ",\"battPct\":" + String(rxBatteryPct) + ",\"battV\":" + String(rxBatteryV,2);
-    j += ",\"gps\":" + String(baseFix ? "true":"false") + "},";
+    j += ",\"gps\":" + String(baseFix ? "true":"false");
+    // fix quality, for anything that weighs base-to-meter distances
+    j += ",\"sats\":" + String(gps.satsUsed()) + ",\"inView\":" + String(gps.satsInView());
+    j += ",\"hdop\":" + String(gps.hdop(), 1) + "},";
     j += "\"avg\":{\"count\":" + String(nw) + ",\"seen\":" + String(n) + ",\"speed\":" + String(avgSpeed,2);
     j += ",\"speedSd\":" + String(avgSpdSd,2) + ",\"dir\":" + String(avgDir);
     j += ",\"agree\":" + String(agree,2);
@@ -1134,7 +1175,8 @@ void setup() {
     baroOk = baro.init();   // base-station BMP180 (prints its own status)
 
     gps.begin();
-    Serial.println(F("[GPS] started"));
+    Serial.printf("[GPS] started%s\n", pmu.gpsBackupWasOn == 0
+                  ? " (backup supply was off -- turned on: faster fixes after power-down)" : "");
 
     if (!radio.begin()) Serial.println(F("[LoRa] receiver FAILED to start"));
 
@@ -1242,6 +1284,7 @@ void loop() {
     //    the fixed getCoordinates() drains the UART fully per call, so 1 Hz
     //    is plenty and keeps the loop tight)
     gps.drain();           // decode each sentence as it lands (UTC timing for /windsec)
+    gpsLinkWatch();
     static uint32_t lastGps = 0;
     if (millis() - lastGps >= GPS_MS) {
         lastGps = millis();

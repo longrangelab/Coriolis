@@ -33,6 +33,11 @@ private:
     XPowersAXP2101      *axp2101 = nullptr;
     XPowersAXP192       *axp192  = nullptr;
     uint8_t i2c_sda, i2c_scl;
+public:
+    // GPS backup supply state found at init(): 1 = already on, 0 = was off
+    // (init() turned it on), -1 = not an AXP2101 / not known.
+    int8_t gpsBackupWasOn = -1;
+private:
 
     static int percentFromVolts(float v) {
         if (v <= 0) return -1;
@@ -53,6 +58,16 @@ public:
             axp2101->enableBattVoltageMeasure();       // fixes 0 V bug
             axp2101->setALDO2Voltage(3300); axp2101->enableALDO2();   // LoRa
             axp2101->setALDO3Voltage(3300); axp2101->enableALDO3();   // GPS
+            // GPS backup supply (VBACKUP -> the module's V_BCKP pin; LilyGO's
+            // own T-Beam v1.2 setup turns it on as "GNSS RTC power"). It keeps
+            // the module's clock, almanac, ephemeris and last position alive
+            // while the main GPS rail is off, so the next power-up is a hot or
+            // warm start (seconds) instead of a cold one (30 s to minutes).
+            // Without it, every rail-off (deep sleep, a settled fix) threw all
+            // of that away. Draws microamps.
+            gpsBackupWasOn = axp2101->isEnableButtonBatteryCharge() ? 1 : 0;
+            axp2101->setButtonBatteryChargeVoltage(3300);
+            axp2101->enableButtonBatteryCharge();
             Serial.println(F("Tbeam: AXP2101 PMU init (v1.2)"));
             return true;
         }
