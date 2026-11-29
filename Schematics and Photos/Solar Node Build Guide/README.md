@@ -65,7 +65,8 @@ The four fixture files are the parts from `Solar Panel Fixture/Solar Node Comple
 | 1 | Wind meter | Inspeed WS2 cups + E-Vane, or the SparkFun weather meter parts (see `Wind Meter BOM`) |
 | 1 | 5 V solar panel with a USB output | Not in the repo BOM. Any regulated 5 V USB panel up to 180 × 135 mm fits the platform; 2 to 6 W is a sensible range. |
 | 1 | USB-A to micro-USB cable, outdoor rated | From the panel to the T-Beam |
-| 1 | Outdoor Ethernet patch cable | Cut in half to make the meter leads (step 9) |
+| 2 | RJ45 plugs + crimp tool | SparkFun meter: crimped straight onto the meter cables (step 9) |
+| 1 | Printed RJ45 box + lid, 2 RJ45 screw-terminal breakout boards, 2 outdoor patch cables | Inspeed meter: the meter wires land on the boards in the box, patch cables run to the node (step 9) |
 
 > **Why the BMP180 is required.** Charging a lithium cell below freezing damages it, and the stock T-Beam has no temperature sensor on the cell. When the node is asleep on a post it only lets the cell charge if it can read the BMP180's temperature, and it stops charging at or below 3 °C (it resumes above 6 °C). Without a working BMP180 a sleeping solar node never charges. (`Coriolis/Node/src/main.cpp`, `COLD_CHARGE_*`.)
 
@@ -83,6 +84,11 @@ The four fixture files are the parts from `Solar Panel Fixture/Solar Node Comple
 | or 4 | #12 × 2-1/2" exterior flat-head screws + 4 spacers about 1/2" (13 mm) thick | Backer plate to a post or wall at least 8" (200 mm) wide, through the countersunk corner holes |
 | or 2 | Stainless hose clamps or UV-proof straps, up to 1" (25 mm) wide | Backer plate to a round or metal post, through the slots |
 | | Outdoor VHB tape or clear silicone | Panel to platform, and sealing the USB lead |
+| 1 | Arca-Swiss ballhead (1/4"-20 thread) | Meter mount on top of a post (step 9) |
+| 4 | #10 countersunk wood screws | Ballhead post mount to the top of the post |
+| 1 | M3 × 30 mm screw, nut, 2 washers | SparkFun: mounting arm into the SparkFun Arca mount |
+| 1 | M4 × 35 mm screw, nut, 2 washers | Inspeed: top hole of the metal arm, through the Inspeed Arca mount and the RJ45 box |
+| 1 | M4 screw at least 20 mm long with a low-profile head, 2 washers | Inspeed: bottom hole of the metal arm to the Inspeed Arca mount (the RJ45 box sits over its head) |
 
 ---
 
@@ -129,7 +135,7 @@ Do this before the node goes up the post.
 
 1. **ATtiny85:** a new chip needs a one-time setup with an Arduino UNO. Follow the [ATtiny85 first-time setup guide](../../Coriolis/attiny85_bootloader/FIRST_TIME_SETUP.md) and flash the hex for your meter (SparkFun or one of the Inspeed builds). At power-up its yellow LED blinks **2 times for SparkFun, 3 times for Inspeed**. After this, later updates go over I2C through the node.
 2. **T-Beam:** download `windlab_node_<version>_merged.bin` from [Releases](https://github.com/longrangelab/coriolis/releases) and write it with [espflash.app](https://espflash.app/) over the micro-USB port. Flashing a merged image resets the node number to 1.
-3. **Node number:** every node in a system needs its own number (1 to 15). Long-press the T-Beam's user button to enter SET NODE ID, short-press to step the number up, and long-press again to save. It survives power cycles.
+3. **Node number:** every node in a system needs its own number (1 to 15). Hold the middle button to enter SET NODE ID, press it to step through 1 to 15, and hold it again on the number you want to save it. Never give two nodes the same number. It survives power cycles.
 4. **Check it:** power on the base station, join its `WindStation` Wi-Fi (password `windwind12`) and open `http://192.168.4.1`. Spin the cups and turn the vane by hand and watch the numbers move.
 
 ---
@@ -220,23 +226,49 @@ The jacks are labeled J1 to J3 on the board; check the silkscreen before you plu
 
 ![RJ45 pinout for each jack](images/rj45_pinout.svg)
 
-**Making the leads.** Cut an outdoor Ethernet patch cable in half and splice each meter's wires to the matching colors (solder and heat shrink). Using the T568B colors in the table above:
+**Making the leads.** For the SparkFun meter, cut its RJ11 plugs off and crimp an RJ45 plug straight onto each cable. The Inspeed meter goes through the RJ45 box instead (below). Only pins 1 to 3 are used; leave pins 4 to 8 empty. With the clip facing down and the plug's nose toward you, pin 1 is on the right.
 
-- **Anemometer to J2:** pin 2 (orange) and pin 3 (white/green). It is a switch, so either way round works. **Cut back the white/orange wire (pin 1) on this lead.** On J2 that pin goes straight to the ATtiny's reset pin, and touching it to anything resets the chip.
-- **Inspeed E-Vane to J1:** supply to pin 1 (white/orange, 3.3 V), signal to pin 2 (orange), ground to pin 3 (white/green). Check the E-Vane's own sheet for which of its wires is which.
-- **SparkFun vane to J1:** its two wires to pins 2 and 3; pin 1 is not used. SparkFun's RJ11 plugs don't fit these jacks, so cut them off and splice as above.
+**SparkFun wind vane → J1:** yellow in pin 1 (3.3 V), green in pin 2 (vane signal), black in pin 3 (GND).
+
+![SparkFun wind vane plug](images/sparkfun_vane_plug.svg)
+
+**SparkFun anemometer → J2:** pin 1 empty, red in pin 2 (pulse signal), green in pin 3 (GND).
+
+![SparkFun anemometer plug](images/sparkfun_anemometer_plug.svg)
+
+**Never put a wire in pin 1 of the anemometer plug.** On J2 that pin goes straight to the ATtiny's reset pin, so anything on it can reset the chip.
+
+**Inspeed → RJ45 box.** The Inspeed wires end in the printed RJ45 box, on two RJ45 screw-terminal boards. The left board is the anemometer and the right board is the vane. Screw terminal n is RJ45 pin n.
+
+- **E-Vane (right board) → J1:** red in terminal 1 (3.3 V), white in terminal 2 (vane signal), black in terminal 3 (GND).
+- **WS2 cups (left board) → J2:** terminal 1 empty, black in terminal 2, red in terminal 3. The cups are a switch, so these two can go either way round.
+
+Then run a straight outdoor patch cable from each board's jack to the node: the anemometer board to J2 and the vane board to J1. As on the SparkFun plug, **leave terminal 1 of the anemometer board empty.**
+
+![Inspeed wiring inside the RJ45 box](images/inspeed_rj45_box.svg)
 
 Both signal pins have a 10 kΩ pull-up to 3.3 V on the board, so nothing else is needed.
 
 ### Mounting the meter
 
-The `STL's/Wind Meter Mounting Options` folder has printed mounts:
-
-- **Ballhead post mount:** screws to the top of a post with four #10 countersunk screws and takes a 1/4"-20 screw up into a camera ballhead.
-- **Inspeed Arca mount** and **SparkFun arm Arca mount:** hold the meter in an Arca-Swiss clamp, so it can sit on the ballhead and be leveled and pointed.
-- **RJ45 box and lid:** an optional weatherproof box for joining the meter wires to the network cable.
+The `STL's/Wind Meter Mounting Options` folder has printed mounts. Each meter has an Arca mount for a tripod, and the same Arca mount clamps into an Arca ballhead on the **ballhead post mount** for a permanent post. The post mount screws to the top of a wooden post with four #10 countersunk screws, and its 1/4"-20 screw goes up into the ballhead.
 
 ![Wind meter mounting options](images/13_meter_mounts.png)
+
+**SparkFun meter**
+
+1. Assemble the wind vane and anemometer on SparkFun's mounting arm, following SparkFun's directions.
+2. Set the arm into the **SparkFun arm Arca mount** and fix it with an M3 × 30 mm screw, a washer on each side.
+3. Clamp the Arca mount on a tripod, or in the ballhead on the post mount.
+
+**Inspeed meter**
+
+1. Assemble the E-Vane with its metal arm.
+2. **Bottom hole:** fix the arm to the **Inspeed Arca mount** with an M4 screw at least 20 mm long with a low-profile head, a washer on each side. The RJ45 box sits over this screw head, so a normal head gets in its way.
+3. **Top hole:** an M4 × 35 mm screw with a washer each side and a nut fixes the arm to the Arca mount and holds the **RJ45 box** as well.
+4. Wire the two screw-terminal boards in the box (above), fit the lid, and clamp the Arca mount on the ballhead.
+
+For a short session on a tripod, velcro the RJ45 box to the Inspeed Arca mount instead. The system is mainly designed for year-round mounting on posts.
 
 Put the meter well clear of the panel and the post top so they don't shelter it.
 
@@ -245,9 +277,10 @@ Put the meter well clear of the panel and the post top so they don't shelter it.
 ## 10. Power up and deploy
 
 1. Press the T-Beam's power button through the case. The OLED wakes, and the ATtiny's LED blinks 2 or 3 times.
-2. In Wind Lab, check the node shows up with its number and live wind.
-3. When the panel sees light, the battery level should rise over the day.
-4. To leave the node on its own, press **Sleep** in Wind Lab. Sleeping nodes check in every 20 s when warm and charged, back off when the cell is low, and drop to once every 5 minutes below freezing. Press **Wake** before you shoot.
+2. Turn the vane so it reads north, and point it at north with a real or phone compass. Then fix the mount so it can't turn.
+3. Turn the base station on, join the `WindStation` Wi-Fi (password `windwind12`) and open `http://192.168.4.1`. In Wind Lab, check the node shows up with its number and live wind.
+4. When the panel sees light, the battery level should rise over the day.
+5. To leave the node on its own, press **Sleep** in Wind Lab. Sleeping nodes check in every 20 s when warm and charged, back off when the cell is low, and drop to once every 5 minutes below freezing. Press **Wake** before you shoot.
 
 The node gets its position from GPS once and then turns the GPS off, so give it a clear view of the sky the first time it powers up in its final spot.
 
