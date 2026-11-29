@@ -226,7 +226,7 @@ The jacks are labeled J1 to J3 on the board; check the silkscreen before you plu
 
 ![RJ45 pinout for each jack](images/rj45_pinout.svg)
 
-**Making the leads.** For the SparkFun meter, cut its RJ11 plugs off and crimp an RJ45 plug straight onto each cable. The Inspeed meter goes through the RJ45 box instead (below). Only pins 1 to 3 are used; leave pins 4 to 8 empty. With the clip facing down and the plug's nose toward you, pin 1 is on the right.
+**Making the leads.** For the SparkFun meter, cut its RJ11 plugs off and crimp an RJ45 plug straight onto each cable. The Inspeed meter goes through the RJ45 box instead (below). Only pins 1 to 3 are used; leave pins 4 to 8 empty. With the clip facing down and the plug's nose toward you, pin 1 is on the right. (Turn the plug to look down on its contacts, with the clip underneath and the cable toward you, and pin 1 is on the left. It is the same pin, seen from the other end.)
 
 **SparkFun wind vane → J1:** yellow in pin 1 (3.3 V), green in pin 2 (vane signal), black in pin 3 (GND).
 
