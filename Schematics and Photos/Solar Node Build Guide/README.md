@@ -32,15 +32,15 @@ The node itself uses the parts in [`Coriolis BOM`](../../Coriolis%20BOM) and [`W
 
 | Qty | Part | File |
 |----|------|------|
-| 1 | Main enclosure | [`Individual Case Parts/Main Enclosure.step`](../Individual%20Case%20Parts/) |
+| 1 | Main enclosure | [`STL's/Individual Case Parts/Main Enclosure.step`](../../STL%27s/Individual%20Case%20Parts/) |
 | 1 | Screw-on antenna cover | `Individual Case Parts/Screw-On Cover for Factory Antenna.step` |
 | 1 | Lid gasket (TPU) | `Individual Case Parts/TPU Lid Gasket.step` |
 | 3 | Push buttons | `Individual Case Parts/Push Button.step` |
 | 4 | PCB straps | `Individual Case Parts/PCB Strap.step` |
-| 1 | Backer plate | [`Solar Panel Fixture Parts/Backer Plate.step`](../Solar%20Panel%20Fixture%20Parts/) |
+| 1 | Backer plate | [`STL's/Solar Panel Fixture Parts/Backer Plate.step`](../../STL%27s/Solar%20Panel%20Fixture%20Parts/) |
 | 1 + 1 | Risers, left and right | `Solar Panel Fixture Parts/Riser Left.step`, `Riser Right.step` |
 | 1 | Panel platform | `Solar Panel Fixture Parts/Panel Platform.step` |
-| optional | Wind meter mounts | [`Wind Meter Mounting Options/`](../Wind%20Meter%20Mounting%20Options/) (see step 9) |
+| optional | Wind meter mounts | [`Wind Meter Mounting Options/`](../../STL%27s/Wind%20Meter%20Mounting%20Options/) (see step 9) |
 
 The four fixture files are the parts from `Solar Panel Fixture/Solar Node Complete.step`, split out so you can load them into a slicer one at a time.
 
@@ -230,7 +230,7 @@ Both signal pins have a 10 kΩ pull-up to 3.3 V on the board, so nothing else is
 
 ### Mounting the meter
 
-The `Wind Meter Mounting Options` folder has printed mounts:
+The `STL's/Wind Meter Mounting Options` folder has printed mounts:
 
 - **Ballhead post mount:** screws to the top of a post with four #10 countersunk screws and takes a 1/4"-20 screw up into a camera ballhead.
 - **Inspeed Arca mount** and **SparkFun arm Arca mount:** hold the meter in an Arca-Swiss clamp, so it can sit on the ballhead and be leveled and pointed.
