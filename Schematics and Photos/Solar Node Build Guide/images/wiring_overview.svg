@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 900" width="1480" height="900" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+  </defs>
+  <rect width="1480" height="900" fill="#ffffff"/>
+  <text x="40" y="52" font-size="30" font-weight="700" fill="#111">Solar node wiring</text>
+  <text x="40" y="84" font-size="18" fill="#555">Everything inside the dashed line lives in the sealed case. Pin names come from the daughterboard PCB file (Daughterboard/corialis_breakout.epro).</text>
+
+  <!-- solar panel -->
+  <g>
+    <rect x="60" y="140" width="250" height="130" rx="8" fill="#1d2a44"/>
+    <g stroke="#3d5a8a" stroke-width="2">
+      <line x1="60" y1="183" x2="310" y2="183"/><line x1="60" y1="227" x2="310" y2="227"/>
+      <line x1="122" y1="140" x2="122" y2="270"/><line x1="185" y1="140" x2="185" y2="270"/><line x1="247" y1="140" x2="247" y2="270"/>
+    </g>
+    <text x="185" y="300" font-size="20" font-weight="700" text-anchor="middle" fill="#111">5 V solar panel, USB output</text>
+    <text x="185" y="324" font-size="16" text-anchor="middle" fill="#555">regulated 5 V, fits 180 × 135 mm</text>
+  </g>
+
+  <!-- case boundary -->
+  <rect x="420" y="120" width="560" height="700" rx="18" fill="#f4f6f8" stroke="#777" stroke-width="2.5" stroke-dasharray="12 8"/>
+  <text x="440" y="152" font-size="18" font-weight="700" fill="#555">Coriolis case</text>
+
+  <!-- T-Beam -->
+  <rect x="470" y="180" width="460" height="230" rx="10" fill="#1f3f8f"/>
+  <text x="490" y="214" font-size="22" font-weight="700" fill="#fff">LilyGO T-Beam V1.2 (915 MHz)</text>
+  <text x="490" y="242" font-size="16" fill="#dbe4ff">ESP32 + LoRa radio + GPS + OLED</text>
+  <rect x="490" y="262" width="200" height="56" rx="6" fill="#2e57b8"/>
+  <text x="590" y="287" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">AXP2101 power chip</text>
+  <text x="590" y="308" font-size="14" fill="#dbe4ff" text-anchor="middle">charges the cell</text>
+  <rect x="710" y="262" width="200" height="56" rx="6" fill="#2f9e57"/>
+  <text x="810" y="287" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">18650 cell</text>
+  <text x="810" y="308" font-size="14" fill="#e3f7ea" text-anchor="middle">flat top, in the T-Beam holder</text>
+  <rect x="440" y="244" width="50" height="40" rx="5" fill="#c9ccd1" stroke="#333"/>
+  <text x="465" y="270" font-size="13" font-weight="700" text-anchor="middle" fill="#111">USB</text>
+  <text x="490" y="392" font-size="15" fill="#dbe4ff">Plugs onto the daughterboard's two 13-pin headers (U4, U5)</text>
+
+  <!-- panel to USB -->
+  <path d="M310,205 C360,205 380,264 438,264" fill="none" stroke="#111" stroke-width="5"/>
+  <text x="60" y="372" font-size="15" fill="#333">USB-A to micro-USB</text>
+  <text x="60" y="392" font-size="15" fill="#333">cable into the port</text>
+  <text x="60" y="412" font-size="15" fill="#333">on the bottom of the case</text>
+
+  <!-- Daughterboard -->
+  <rect x="470" y="440" width="460" height="350" rx="10" fill="#1e7a46"/>
+  <text x="490" y="474" font-size="22" font-weight="700" fill="#fff">Coriolis daughterboard</text>
+  <line x1="700" y1="410" x2="700" y2="440" stroke="#333" stroke-width="3" stroke-dasharray="6 4"/>
+  <!-- ATtiny -->
+  <rect x="490" y="495" width="170" height="90" rx="6" fill="#222"/>
+  <circle cx="505" cy="510" r="5" fill="#777"/>
+  <text x="575" y="530" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">ATtiny85</text>
+  <text x="575" y="552" font-size="14" fill="#ccc" text-anchor="middle">socket U6, notch = pin 1</text>
+  <text x="575" y="572" font-size="14" fill="#ccc" text-anchor="middle">I2C address 0x42</text>
+  <!-- BMP180 -->
+  <rect x="490" y="610" width="170" height="80" rx="6" fill="#6b2fa0"/>
+  <text x="575" y="642" font-size="18" font-weight="700" fill="#fff" text-anchor="middle">BMP180 (GY-68)</text>
+  <text x="575" y="664" font-size="14" fill="#eadcff" text-anchor="middle">header J4_SENSOR</text>
+  <text x="575" y="682" font-size="14" fill="#eadcff" text-anchor="middle">VCC  GND  SCL  SDA</text>
+  <text x="490" y="725" font-size="15" fill="#e3f7ea">Needed on a solar node: the node only charges</text>
+  <text x="490" y="745" font-size="15" fill="#e3f7ea">while asleep if it can read the temperature</text>
+  <text x="490" y="765" font-size="15" fill="#e3f7ea">(no charging at or below 3 °C).</text>
+
+  <!-- RJ45 jacks -->
+  <g font-size="16" font-weight="700">
+    <rect x="890" y="500" width="70" height="54" rx="4" fill="#b8bcc2" stroke="#333"/><text x="925" y="533" text-anchor="middle">J3</text>
+    <rect x="890" y="570" width="70" height="54" rx="4" fill="#b8bcc2" stroke="#333"/><text x="925" y="603" text-anchor="middle">J2</text>
+    <rect x="890" y="640" width="70" height="54" rx="4" fill="#b8bcc2" stroke="#333"/><text x="925" y="673" text-anchor="middle">J1</text>
+  </g>
+  <text x="700" y="527" font-size="15" fill="#fff">I2C expansion (top)</text>
+  <text x="700" y="597" font-size="15" fill="#fff">Anemometer (middle)</text>
+  <text x="700" y="667" font-size="15" fill="#fff">Wind vane (bottom)</text>
+
+  <!-- cables out -->
+  <path d="M960,597 L1080,597" stroke="#111" stroke-width="5" fill="none"/>
+  <path d="M960,667 L1080,667" stroke="#111" stroke-width="5" fill="none"/>
+  <path d="M960,527 L1040,527" stroke="#999" stroke-width="4" stroke-dasharray="8 6" fill="none"/>
+  <text x="1050" y="533" font-size="15" fill="#777">spare: future I2C sensors</text>
+
+  <!-- anemometer -->
+  <g transform="translate(1160,560)">
+    <line x1="0" y1="30" x2="0" y2="110" stroke="#444" stroke-width="6"/>
+    <line x1="-55" y1="18" x2="55" y2="18" stroke="#444" stroke-width="4"/>
+    <circle cx="-62" cy="18" r="16" fill="#555"/><circle cx="62" cy="18" r="16" fill="#555"/><circle cx="0" cy="18" r="9" fill="#333"/>
+  </g>
+    <text x="1250" y="560" font-size="18" font-weight="700" fill="#111">Anemometer</text>
+  <text x="1250" y="582" font-size="15" fill="#555">cups: 2 wires,</text>
+  <text x="1250" y="602" font-size="15" fill="#555">a switch to GND</text>
+  <!-- vane -->
+  <g transform="translate(1160,700)">
+    <line x1="0" y1="0" x2="0" y2="90" stroke="#444" stroke-width="6"/>
+    <path d="M-70,-6 L40,-6 L40,6 L-70,6 z" fill="#555"/><path d="M40,-22 L70,0 L40,22 z" fill="#555"/><path d="M-70,-24 L-50,-6 L-50,6 L-70,24 z" fill="#555"/>
+  </g>
+  <text x="1250" y="690" font-size="18" font-weight="700" fill="#111">Wind vane</text>
+  <text x="1250" y="712" font-size="15" fill="#555">Inspeed E-Vane: 3 wires</text>
+  <text x="1250" y="732" font-size="15" fill="#555">SparkFun vane: 3 wires</text>
+  <path d="M1080,597 C1120,597 1120,650 1160,660" stroke="#111" stroke-width="5" fill="none"/>
+  <path d="M1080,667 C1110,667 1110,780 1160,785" stroke="#111" stroke-width="5" fill="none"/>
+  <text x="990" y="860" font-size="16" fill="#333">Pin-by-pin wiring for each jack: see rj45_pinout.svg.</text>
+</svg>

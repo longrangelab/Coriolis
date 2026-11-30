@@ -21,4 +21,5 @@ The network has no internet, so your phone may warn about that. Choose to stay c
 ## Flashing the firmware
 
 - **T-Beam node and base station:** download the `.bin` files from [Releases](https://github.com/longrangelab/Coriolis/releases) and write them with [espflash.app](https://espflash.app/). The release notes have the steps.
+- **Building a solar node for a post:** see the step-by-step [solar node build guide](Schematics%20and%20Photos/Solar%20Node%20Build%20Guide/README.md).
 - **ATtiny85 wind sensor chip:** each new chip needs a one-time setup with an Arduino UNO. Follow the step-by-step [ATtiny85 first-time setup guide](Coriolis/attiny85_bootloader/FIRST_TIME_SETUP.md). After that, updates go over I2C through the node.
