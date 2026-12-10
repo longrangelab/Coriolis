@@ -6,7 +6,8 @@
  *
  * Battery savers:
  *   - OLED sleeps after 20 s; wake with the center button (GPIO 38)
- *   - GPS powers DOWN after the first fix (stationary meter needs position once)
+ *   - GPS powers DOWN once its fix has settled (stationary meter needs position
+ *     once), and keeps hunting through deep sleep until it has one
  *   - CPU dropped to 80 MHz, WiFi/BT off
  *   - Sensors read once per transmit cycle (not on a fast timer)
  *
@@ -56,7 +57,7 @@
 #define LONG_PRESS_MS       1200UL
 #define EDIT_TIMEOUT_MS     8000UL
 
-#define GPS_SLEEP_AFTER_FIX 1        // 1 = power GPS down once we have a position
+#define GPS_SLEEP_AFTER_FIX 1        // 1 = power GPS down once the position has settled
 #define AUTO_TX_MS          3000UL   // fallback transmit period (no beacon)
 #define AUTO_JITTER_MS      500
 
@@ -151,7 +152,7 @@ bool       baroOk = false, attinyOk = false;
 // stop. NOINIT memory keeps its contents across those resets; rtcStateInit()
 // fills in defaults only on a real power-up / reset-button press, or if the
 // magic word says the memory holds garbage.
-#define RTC_STATE_MAGIC 0xC0E10A5Bu
+#define RTC_STATE_MAGIC 0xC0E10A5Cu   // bump whenever the RTC layout changes
 RTC_NOINIT_ATTR uint32_t rtcMagic;
 RTC_NOINIT_ATTR bool     rtcSleepMode;
 RTC_NOINIT_ATTR uint16_t rtcDutySec;
@@ -166,8 +167,22 @@ RTC_NOINIT_ATTR uint8_t  rtcI2cResets;
 // plain statics would reset every wake and never reach the recovery threshold.
 RTC_NOINIT_ATTR uint8_t  rtcNackRun;     // consecutive failed reads
 RTC_NOINIT_ATTR uint8_t  rtcClearRun;    // consecutive bus-clears that didn't help
-RTC_NOINIT_ATTR bool     rtcGpsFix;
+RTC_NOINIT_ATTR bool     rtcGpsFix;       // have a position (maybe still settling)
 RTC_NOINIT_ATTR double   rtcLat, rtcLon;
+// GPS hunt state (see the GPS section). rtcClockS is a rough node clock in
+// seconds: millis() restarts on every wake, so each deep sleep adds its awake
+// time and its sleep length here.
+RTC_NOINIT_ATTR uint32_t rtcClockS;
+RTC_NOINIT_ATTR bool     rtcGpsSettled;    // final position; GPS stays off
+RTC_NOINIT_ATTR float    rtcGpsHdop;       // HDOP of the cached position (99 = unknown)
+RTC_NOINIT_ATTR uint32_t rtcGpsFirstFixS;  // node clock at the first fix
+RTC_NOINIT_ATTR bool     rtcGpsHunting;    // deployed: hunt running (else resting)
+RTC_NOINIT_ATTR uint32_t rtcGpsHuntStartS;
+RTC_NOINIT_ATTR uint32_t rtcGpsRestUntilS;
+RTC_NOINIT_ATTR uint32_t rtcGpsRestS;      // length of the next rest
+RTC_NOINIT_ATTR uint16_t rtcGpsHunts;      // hunts that ended without a fix
+RTC_NOINIT_ATTR uint16_t rtcGpsCycles;     // power cycles of a silent module
+RTC_NOINIT_ATTR uint8_t  rtcGpsQuietWakes; // wakes in a row the module sent nothing
 RTC_NOINIT_ATTR uint32_t rtcWakeCount;
 // Cold-charge cutoff state, persisted across deep sleep so hysteresis carries
 // over between wakes (and matches what the PMU is actually doing). Starts true:
@@ -196,6 +211,17 @@ void rtcStateDefaults() {
     rtcClearRun    = 0;
     rtcGpsFix      = false;
     rtcLat = 0; rtcLon = 0;
+    rtcClockS        = 0;
+    rtcGpsSettled    = false;
+    rtcGpsHdop       = 99.0f;
+    rtcGpsFirstFixS  = 0;
+    rtcGpsHunting    = false;
+    rtcGpsHuntStartS = 0;
+    rtcGpsRestUntilS = 0;
+    rtcGpsRestS      = 0;
+    rtcGpsHunts      = 0;
+    rtcGpsCycles     = 0;
+    rtcGpsQuietWakes = 0;
     rtcWakeCount   = 0;
     rtcChargeAllowed = true;
     rtcCrashCount  = 0;
@@ -209,6 +235,7 @@ void rtcStateDefaults() {
 // GPS (cached once, then powered down)
 bool       gpsFixCached = false;
 double     cachedLat = 0, cachedLon = 0;
+bool       gpsRailOn = false;          // what we last told the PMU about the GPS rail
 
 // sleep bookkeeping (normal RAM -- valid only while awake)
 bool       quickWake = false;          // this boot is a timer wake from sleep
@@ -595,9 +622,9 @@ void printReading(const NodeReading& r) {
     else             Serial.println(F("  Temp / Baro  : --  (BMP180 absent)"));
     if (r.lightValid) Serial.printf("  Light        : %.1f lux\n", r.lightLux);
     else              Serial.println(F("  Light        : --  (no TSL2591)"));
-    if (r.gpsValid) Serial.printf("  GPS          : %.6f, %.6f%s\n", r.latitude, r.longitude,
-                                  GPS_SLEEP_AFTER_FIX ? " (cached, GPS off)" : "");
-    else            Serial.println(F("  GPS          : -- (acquiring)"));
+    if (r.gpsValid) Serial.printf("  GPS          : %.6f, %.6f  (HDOP %.1f, %s)\n", r.latitude, r.longitude,
+                                  rtcGpsHdop, rtcGpsSettled ? "settled" : "settling");
+    else            Serial.printf("  GPS          : -- (acquiring, %d satellites in view)\n", gps.satsInView());
     Serial.printf("  Battery      : %.2f V (%d%%)\n",
                   r.batteryVolts, (int)power.getBatteryPercentage());
 }
@@ -661,6 +688,177 @@ bool isUnexpectedReset(esp_reset_reason_t r) {
 }
 
 // ============================================================================
+// GPS: keep trying until there is a good fix -- awake AND deployed
+// ============================================================================
+// The meter is stationary, so it needs its position once -- but it has to
+// actually GET it. Before, the GPS only ran while the node was awake. A node
+// put to sleep before its first fix (a slow cold start, or switched on indoors
+// and then carried out) had the GPS off through every sleep and on only for
+// the 2-16 s of each check-in, far too short for a cold start, so it never got
+// a fix while deployed. And the very first fix was kept as final, however poor.
+//
+// Now:
+//   - awake: the GPS runs until the position has settled, with no time limit
+//   - deployed with no fix: the GPS rail STAYS ON through deep sleep (the PMU
+//     powers it independently of the ESP32), so the module keeps tracking
+//     between check-ins and each wake just reads what it has found. A hunt has
+//     a budget (GPS_HUNT_S); a hunt that finds nothing rests the GPS, then
+//     tries again. Rests double from GPS_REST_MIN_S up to GPS_REST_MAX_S and
+//     stay there, so a node keeps trying forever at a bounded battery cost.
+//     While the battery is low it doesn't spend power on the hunt.
+//   - first fix: published at once (packets carry it), but the GPS stays on
+//     until the position settles: HDOP <= GPS_HDOP_SETTLE after at least
+//     GPS_SETTLE_MIN_S, or GPS_SETTLE_MAX_S with any fix. The best fix wins
+//     (lowest HDOP, the later one on a tie). Then the GPS powers down for good.
+//   - a 2D fix (fewer than 4 satellites) is never used: it can be far off.
+//   - a module that sends nothing at all is power-cycled (gpsLinkWatch).
+#ifndef GPS_HDOP_SETTLE
+#define GPS_HDOP_SETTLE      2.0f
+#endif
+#ifndef GPS_SETTLE_MIN_S
+#define GPS_SETTLE_MIN_S     30
+#endif
+#ifndef GPS_SETTLE_MAX_S
+#define GPS_SETTLE_MAX_S     300      // 5 min
+#endif
+#ifndef GPS_HUNT_S
+#define GPS_HUNT_S           900      // 15 min of GPS-on time per hunt
+#endif
+#ifndef GPS_REST_MIN_S
+#define GPS_REST_MIN_S       1800     // first rest: 30 min
+#endif
+#ifndef GPS_REST_MAX_S
+#define GPS_REST_MAX_S       21600    // longest rest: 6 h
+#endif
+#define GPS_HUNT_MIN_BATT_V  3.50f    // deployed below this: no hunting (~20%)
+#define GPS_WAKE_READ_MS     1500UL   // a hunting wake reads the GPS at least this long
+#define GPS_SILENT_MS        10000UL  // no byte from the module this long -> power-cycle it
+#define GPS_SILENT_MAX_MS    300000UL // ...waiting twice as long after each try, up to 5 min
+
+static inline uint32_t nodeClockS() { return rtcClockS + millis() / 1000; }
+
+// Switch the GPS rail, starting the UART the first time it is needed.
+static void gpsRail(bool on) {
+    if (on) {
+        bool wasOff = !gpsRailOn;
+        if (wasOff) { power.gpsPower(true); gpsRailOn = true; }
+        if (!gps.isStarted()) gps.begin();
+        else if (wasOff) gps.restart();
+    } else if (gpsRailOn) {
+        power.gpsPower(false);
+        gpsRailOn = false;
+    }
+}
+
+// Should the GPS be powered right now? Also moves a deployed node's hunt/rest
+// schedule along, so call it at the decision points (boot, before each sleep,
+// every few seconds while awake) rather than in a tight loop.
+static bool gpsShouldRun(float battV) {
+    if (rtcGpsSettled) return !GPS_SLEEP_AFTER_FIX;
+    if (rtcGpsFix) return true;                     // a fix is settling: finish that
+    if (!rtcSleepMode) return true;                 // awake: keep trying the whole time
+    uint32_t now = nodeClockS();
+    if (!rtcGpsHunting) {
+        if ((int32_t)(now - rtcGpsRestUntilS) < 0) return false;     // resting
+        rtcGpsHunting = true;
+        rtcGpsHuntStartS = now;
+        Serial.printf("[GPS] rest over -- hunting for a fix again (try %u)\n", rtcGpsHunts + 1);
+    }
+    if (now - rtcGpsHuntStartS >= GPS_HUNT_S) {
+        rtcGpsHunting = false;
+        rtcGpsHunts++;
+        if (rtcGpsRestS < GPS_REST_MIN_S) rtcGpsRestS = GPS_REST_MIN_S;
+        rtcGpsRestUntilS = now + rtcGpsRestS;
+        Serial.printf("[GPS] no fix in %u min of hunting -- GPS off, trying again in %lu min\n",
+                      (unsigned)(GPS_HUNT_S / 60), (unsigned long)(rtcGpsRestS / 60));
+        rtcGpsRestS = (rtcGpsRestS * 2 > GPS_REST_MAX_S) ? GPS_REST_MAX_S : rtcGpsRestS * 2;
+        return false;
+    }
+    if (battV > 0 && battV < GPS_HUNT_MIN_BATT_V) return false;     // save the battery
+    return true;
+}
+
+// A node entering sleep mode from awake starts a fresh hunt if it has no fix:
+// it may just have been carried out to where it can see the sky.
+static void enterSleepMode() {
+    if (!rtcSleepMode) {
+        rtcGpsHunting    = true;
+        rtcGpsHuntStartS = nodeClockS();
+        rtcGpsRestS      = GPS_REST_MIN_S;
+    }
+    rtcSleepMode   = true;
+    rtcSilentWakes = 0;
+}
+
+// The module stopped sending anything: power-cycle it and start over.
+static void gpsLinkWatch() {
+    static uint32_t silentMs = GPS_SILENT_MS;
+    static uint8_t  rebaudNotes = 0;
+    switch (gps.linkCheck(silentMs)) {
+    case GPS_LINK_OK:
+        silentMs = GPS_SILENT_MS;
+        break;
+    case GPS_LINK_REBAUD:
+        if (rebaudNotes < 6) {                     // serial lines cost packets: keep it short
+            rebaudNotes++;
+            Serial.printf("[GPS] data not decoding -- trying %lu baud\n", (unsigned long)gps.baud());
+        }
+        break;
+    case GPS_LINK_SILENT:
+        if (rtcGpsCycles < 0xFFFF) rtcGpsCycles++;
+        Serial.printf("[GPS] no data from the module for %lu s -- power-cycling it (%u so far)\n",
+                      (unsigned long)(silentMs / 1000), rtcGpsCycles);
+        power.gpsPower(false);
+        feedWatchdog();
+        delay(300);
+        power.gpsPower(true);
+        gps.restart();
+        silentMs = (silentMs * 2 > GPS_SILENT_MAX_MS) ? GPS_SILENT_MAX_MS : silentMs * 2;
+        break;
+    default:
+        break;
+    }
+}
+
+static void gpsSettleNow(const char* why) {
+    rtcGpsSettled = true;
+    Serial.printf("[GPS] position settled (%s): %.6f, %.6f  HDOP %.1f%s\n",
+                  why, cachedLat, cachedLon, rtcGpsHdop,
+                  GPS_SLEEP_AFTER_FIX ? " -- GPS off" : "");
+#if GPS_SLEEP_AFTER_FIX
+    gpsRail(false);
+#endif
+}
+
+// Read the GPS: take new fixes, settle the position, watch the link. Cheap;
+// call it on every loop pass and from every busy-wait while the rail is on.
+static void serviceGps() {
+    if (!gpsRailOn || !gps.isStarted()) return;
+    if (rtcGpsSettled) { gps.drain(); return; }
+    double la, lo; float h; int sats;
+    if (gps.newFix(la, lo, h, sats) && (sats < 0 || sats >= 4)) {
+        uint32_t now = nodeClockS();
+        if (!rtcGpsFix) {
+            rtcGpsFix = true;
+            rtcGpsFirstFixS = now;
+            rtcGpsHdop = h;
+            rtcLat = cachedLat = la; rtcLon = cachedLon = lo;
+            gpsFixCached = true;
+            Serial.printf("[GPS] fix: %.6f, %.6f  HDOP %.1f, %d sats -- settling\n", la, lo, h, sats);
+        } else if (h <= rtcGpsHdop) {              // as good or better: take the newer one
+            rtcGpsHdop = h;
+            rtcLat = cachedLat = la; rtcLon = cachedLon = lo;
+        }
+    }
+    if (rtcGpsFix) {
+        uint32_t held = nodeClockS() - rtcGpsFirstFixS;
+        if (held >= GPS_SETTLE_MIN_S && rtcGpsHdop <= GPS_HDOP_SETTLE) { gpsSettleNow("good HDOP"); return; }
+        if (held >= GPS_SETTLE_MAX_S)                                  { gpsSettleNow("best within the time limit"); return; }
+    }
+    gpsLinkWatch();
+}
+
+// ============================================================================
 // DEEP SLEEP ENGINE
 // ============================================================================
 // Pick the sleep duration from battery voltage and temperature.
@@ -721,14 +919,46 @@ static void attinyPowerDown() {
 
 // Enter deep sleep for `sec` seconds. Wakes on the timer OR the center button
 // (GPIO 38, active low) so a human can always bring a node up by hand.
-void enterDeepSleep(uint16_t sec) {
-    Serial.printf("[sleep] entering deep sleep for %u s (wake #%lu)\n",
-                  sec, (unsigned long)rtcWakeCount);
+// gpsAllowed = false forces the GPS off for this sleep (brownout rest).
+void enterDeepSleep(uint16_t sec, bool gpsAllowed = true) {
+    // GPS: still hunting or settling -> leave the rail on through the sleep so
+    // the module keeps tracking (see the GPS section). Read it for at least
+    // GPS_WAKE_READ_MS first, so a fix it already has is picked up this wake.
+    bool keepGps = false;
+    const char* gpsNote = "";
+    if (gpsAllowed) {
+        float battV = power.getBatteryVoltage();
+        keepGps = gpsShouldRun(battV);
+        if (keepGps && gpsRailOn && gps.isStarted()) {
+            while (gps.msSinceStart() < GPS_WAKE_READ_MS && gpsRailOn && !rtcGpsSettled) {
+                serviceGps();
+                feedWatchdog();
+                delay(5);
+            }
+            keepGps = gpsShouldRun(battV);
+            // A module that sent nothing on two wakes in a row gets its rail
+            // switched off for one sleep: that power-cycles it.
+            if (keepGps && gps.msSinceStart() >= 1000) {
+                if (gps.heardSinceStart()) rtcGpsQuietWakes = 0;
+                else if (++rtcGpsQuietWakes >= 2) {
+                    rtcGpsQuietWakes = 0;
+                    if (rtcGpsCycles < 0xFFFF) rtcGpsCycles++;
+                    keepGps = false;
+                    gpsNote = ", GPS silent: off this sleep to reset it";
+                }
+            }
+        }
+        if (keepGps) gpsNote = rtcGpsFix ? ", GPS on (settling the fix)" : ", GPS on (hunting)";
+    }
+    Serial.printf("[sleep] entering deep sleep for %u s (wake #%lu)%s\n",
+                  sec, (unsigned long)rtcWakeCount, gpsNote);
     Serial.flush();
     if (screen) { screen->powerOff(); }
     radio.sleepRadio();                    // SX1276 -> ~1 uA sleep mode
-    power.gpsPower(false);                 // GPS rail off (fix is in RTC memory)
+    power.gpsPower(keepGps);               // GPS rail off unless still hunting
+    gpsRailOn = keepGps;
     attinyPowerDown();                     // last I2C transaction (see above)
+    rtcClockS += (millis() + 500) / 1000 + sec;   // node clock: this wake + the sleep
     esp_sleep_enable_timer_wakeup((uint64_t)sec * 1000000ULL);
     // Button = manual wake. If the line is already low (stuck button, water in
     // the switch), arming a level wake would wake us instantly forever, so
@@ -813,11 +1043,12 @@ void sleepCheckIn() {
             if (slotId == 0)
                 slotId = borrowCheckInSlot(b.max_slot, b.slot_ms, b.cycle_ms, nodeId);
             uint32_t myOffset = (uint32_t)slotId * b.slot_ms;
-            while (millis() - beaconAt < myOffset) delay(1);
+            while (millis() - beaconAt < myOffset) { serviceGps(); delay(1); }
             NodeReading r; readSensors(r);
             radio.sendData(r, nodeId, /*ackSleep=*/true);
             enterDeepSleep(nextDuty(r));                   // no return
         }
+        serviceGps();
         delay(2);
         feedWatchdog();
     }
@@ -974,17 +1205,20 @@ void setup() {
                           v, (unsigned)SLEEP_DUTY_MAX_S);
             radio.begin();                         // only so enterDeepSleep can put the
                                                    // SX1276 to sleep; no transmit
-            enterDeepSleep(SLEEP_DUTY_MAX_S);      // no return
+            enterDeepSleep(SLEEP_DUTY_MAX_S, /*gpsAllowed=*/false);   // no return
         }
     }
 
     // Restore the GPS fix cached before sleep -- the single biggest power win
-    // of the RTC state. The rail was re-enabled by power.init(); if we already
-    // have a position, turn it straight back off.
+    // of the RTC state. power.init() switched the rail on; turn it straight
+    // back off unless the GPS is still hunting or settling (see GPS section).
+    gpsRailOn = true;
     if (rtcGpsFix) {
         gpsFixCached = true; cachedLat = rtcLat; cachedLon = rtcLon;
-        power.gpsPower(false);
     }
+    if (!quickWake && power.gpsBackupWasOn == 0)
+        Serial.println(F("[GPS] backup supply was off -- turned on (faster fixes after power-down)"));
+    gpsRail(gpsShouldRun(power.getBatteryVoltage()));
 
     // ---- QUICK WAKE: no screen, no boot animation, no GPS re-init ----------
     // The CORIOLIS intro is ~1.6 s of full-brightness OLED. Fine once on a
@@ -1007,7 +1241,7 @@ void setup() {
         // ...in which case finish becoming a normal awake node:
         screen = ScreenFactory::create();
         if (screen) screen->begin();
-        if (!gpsFixCached) gps.begin();
+        gpsRail(gpsShouldRun(power.getBatteryVoltage()));
         lastActivity = millis();
         Serial.println(F("=== running (woken by base) ===\n"));
         return;
@@ -1027,7 +1261,6 @@ void setup() {
     screen = ScreenFactory::create();
     if (screen) screen->begin();
     baroOk = baro.init();
-    if (!gpsFixCached) gps.begin();
 #ifdef USE_TSL2591
     light.begin();
 #endif
@@ -1184,9 +1417,7 @@ void loop() {
                 }
                 printReading(r);
                 if (pendingSleepAck) {          // ack sent -> commit to sleep
-                    rtcSleepMode = true;
-                    rtcSilentWakes = 0;
-                    rtcGpsFix = gpsFixCached; rtcLat = cachedLat; rtcLon = cachedLon;
+                    enterSleepMode();
                     enterDeepSleep(nextDuty(r));  // no return
                 }
             }
@@ -1196,9 +1427,7 @@ void loop() {
             if (millis() - lastAutoTx > (uint32_t)cycleMs + random(0, 400)) {
                 NodeReading r = sendReading(pendingSleepAck); lastAutoTx = millis();
                 if (pendingSleepAck) {
-                    rtcSleepMode = true;
-                    rtcSilentWakes = 0;
-                    rtcGpsFix = gpsFixCached; rtcLat = cachedLat; rtcLon = cachedLon;
+                    enterSleepMode();
                     enterDeepSleep(nextDuty(r));  // no return
                 }
             }
@@ -1212,19 +1441,21 @@ void loop() {
         }
     }
 
-    // ---- 3) GPS: acquire once, cache, power down ----
-    if (!gpsFixCached) {
-        double la = 0, lo = 0;
-        gps.getCoordinates(la, lo);
-        if (la != 0 && lo != 0) {
-            cachedLat = la; cachedLon = lo; gpsFixCached = true;
-            rtcGpsFix = true; rtcLat = la; rtcLon = lo;   // survives deep sleep
-            Serial.printf("[GPS] fix cached: %.6f, %.6f\n", cachedLat, cachedLon);
-#if GPS_SLEEP_AFTER_FIX
-            power.gpsPower(false);
-            Serial.println(F("[GPS] powered down (stationary meter)"));
-#endif
-        }
+    // ---- 3) GPS: keep at it until the position has settled, then power down ----
+    serviceGps();
+    static uint32_t lastGpsPlan = 0, lastGpsNote = 0;
+    if ((uint32_t)(millis() - lastGpsPlan) >= 5000UL) {      // rail on/off decision
+        lastGpsPlan = millis();
+        gpsRail(gpsShouldRun(current.batteryVolts));
+    }
+    // One line a minute while it is still searching (serial output costs
+    // packets on this hardware, so nothing per fix attempt).
+    if (gpsRailOn && !rtcGpsSettled && (uint32_t)(millis() - lastGpsNote) >= 60000UL) {
+        lastGpsNote = millis();
+        Serial.printf("[GPS] %s: %d in view, %d used, HDOP %.1f, %lu bytes (%lu ok / %lu bad sentences) at %lu baud\n",
+                      rtcGpsFix ? "settling" : "searching", gps.satsInView(), gps.satsUsed(), gps.hdop(),
+                      (unsigned long)gps.chars(), (unsigned long)gps.goodSentences(),
+                      (unsigned long)gps.badSentences(), (unsigned long)gps.baud());
     }
 
     // ---- 4) button + display ----
